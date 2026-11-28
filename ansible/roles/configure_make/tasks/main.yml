@@ -1,13 +1,4 @@
 ---
-- name: Create persistent package storage directory
-  ansible.builtin.file:
-    path: /var/cache/pacman/built-packages
-    state: directory
-    owner: root
-    group: root
-    mode: '0755'
-  when: configure_make_custom_dirs
-
 - name: Configure makepkg parallel jobs
   ansible.builtin.lineinfile:
     path: /etc/makepkg.conf
@@ -18,19 +9,28 @@
   when:
     - inventory_hostname in ['hinata', 'maika']
 
-- name: Configure makepkg build and package directories
+- name: Configure makepkg build directory
   ansible.builtin.lineinfile:
     path: /etc/makepkg.conf
-    regexp: "{{ item.regexp }}"
-    line: "{{ item.line }}"
+    regexp: '^#?BUILDDIR='
+    line: 'BUILDDIR=/tmp/makepkg'
     backup: true
   become: true
-  loop:
-    - { regexp: '^#?BUILDDIR=', line: 'BUILDDIR=/tmp/makepkg' }
-    - { regexp: '^#?PKGDEST=', line: 'PKGDEST=/var/cache/pacman/built-packages' }
   when:
     - inventory_hostname in ['hinata', 'maika']
     - configure_make_custom_dirs
+
+# Built packages stay with each build (makepkg's default). An old shared PKGDEST
+# (/var/cache/pacman/built-packages) only worked with a world-writable folder.
+- name: Leave makepkg's PKGDEST at its default
+  ansible.builtin.replace:
+    path: /etc/makepkg.conf
+    regexp: '^PKGDEST='
+    replace: '#PKGDEST='
+    backup: true
+  become: true
+  when:
+    - inventory_hostname in ['hinata', 'maika']
 
 - name: Configure and mount tmpfs for builds
   when: configure_make_tmpfs
